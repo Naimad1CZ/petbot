@@ -1,0 +1,1947 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Petbot</title>
+  <link rel="stylesheet" type="text/css" href="{{ host_prefix }}/static/css/custom.css">
+  <link rel="shortcut icon" href="{{ host_prefix }}/static/img/favicon.ico">
+</head>
+
+<body class="body">
+
+  {% include 'navbar.html' %}
+
+  <div class="main-container"> <!-- Main container with Flexbox -->
+
+    <div class="left-column"> <!-- Left column containing credentials and technical details -->
+      <div class="credentials">
+        <label for="username">Jméno:</label>
+        <input type="text" id="username" placeholder="Zadej své jméno nebo přezdívku" aria-label="Username">
+
+        <label for="token">Heslo:</label>
+        <input type="password" id="token" placeholder="Zadej heslo" aria-label="Access Token">
+
+        <div class="button-container">
+          <button id="connect">Připojit</button>
+          <button id="disconnect" disabled>Odpojit</button>
+        </div>
+      </div>
+
+      <details class="technical-details">
+        <summary>Nastavení</summary>
+        <div>
+          <label>
+            <input type="checkbox" id="autoSendSpeech" checked> Odesílat rozeznanou řeč automaticky
+          </label>
+        </div>
+        <hr class="micro-separator">
+        <div>
+          <label>
+            <input type="checkbox" id="autoListen" checked>
+            Po odpovědi automaticky naslouchat
+          </label>
+        </div>
+        <hr class="micro-separator">
+        <div class="agent-select">
+          <label for="ttsMode">Číst odpovědi hlasem:</label>
+          <select id="ttsMode" aria-label="Režim TTS">
+            <option value="off">Vypnuto</option>
+            {% for speaker in tts_speakers %}
+            <option value="{{ speaker.id }}"{% if speaker.default is defined and speaker.default %} selected{% endif %}>{{ speaker.name }}</option>
+            {% endfor %}
+            <option value="browser">Prohlížeč (Chrome)</option>
+          </select>
+        </div>
+        <hr class="micro-separator">
+        <div class="agent-select">
+          <label for="ttsSpeed">Rychlost čtení:</label>
+          <input type="range" id="ttsSpeed" min="0.80" max="1.00" step="0.05" value="1.00" aria-label="Rychlost TTS">
+          <div class="setting-range-status-row">
+            <span>0,80</span>
+            <span>Aktuálně: <strong id="ttsSpeedValue">1,00</strong></span>
+            <span>1,00</span>
+          </div>
+        </div>
+        <hr class="micro-separator">
+        <div class="agent-select">
+          <label for="endSilenceMs">Jak dlouho naslouchat po pauze v řeči:</label>
+          <input type="range" id="endSilenceMs" min="1000" max="6000" step="500" value="4000" aria-label="Jak dlouho čekat po pauze v řeči">
+          <div class="setting-range-status-row">
+            <span>1,0 s</span>
+            <span>Aktuálně: <strong id="endSilenceMsValue">4,0 s</strong></span>
+            <span>6,0 s</span>
+          </div>
+          <div class="setting-help-text">
+            Vyšší hodnoty vhodné pro situace, kdy mluvčí dělá delší pauzy během mluvení.
+          </div>
+        </div>
+        <hr class="subtle-separator">
+        <div class="agent-select">
+          <label for="agents">Model asistenta:</label>
+          <select id="agents" aria-label="Model asistenta">
+            {% for agent in agent_names %}
+            <option value="{{ agent }}"{% if agent == default_agent %} selected{% endif %}>{{ agent }}</option>
+            {% endfor %}
+          </select>
+          <div id="agent-change-warning" style="display:none; margin-top:6px; color:#b36b00; font-size:0.9em;">
+            Změna modelu se projeví až po odpojení a novém připojení.
+          </div>
+        </div>
+        <hr class="subtle-separator">
+        <div class="knowledge-base-section">
+          <label>Znalostní báze:</label>
+          <div id="kb-status">Aktivní: <span id="kb-source">výchozí (pacient.txt)</span></div>
+
+          <div id="kb-dropzone" class="kb-dropzone">
+            Přetáhni sem soubor .txt
+          </div>
+
+          <div>
+            <label for="kb-textarea">Nebo sem vlož text:</label>
+          </div>
+          <div>
+            <textarea id="kb-textarea" rows="4" placeholder="Vlož text znalostní báze..."></textarea>
+          </div>
+
+          <div class="kb-buttons">
+            <button id="kb-submit" type="button">Nastav znalostní bázi</button>
+            <button id="kb-reset" type="button">Obnov výchozí znalostní bázi</button>
+          </div>
+        </div>
+        <hr class="subtle-separator">
+        <div>
+          <label>
+            <input type="checkbox" id="showStats"> Zobrazit statistiky odpovědí
+          </label>
+        </div>
+      </details>
+
+
+      <details class="technical-details">
+        <summary>Technické detaily</summary>
+        <div id="raw_history"></div>
+      </details>
+
+      <button id="tts-preview-toggle">Vyzkoušet hlasy</button>
+    </div> <!-- End of left column -->
+
+    <div class="right-column"> <!-- Right column containing chat and history -->
+      <div id="tts-warning-banner" class="tts-warning-banner" style="display:none;">
+        <span id="tts-warning-text"></span>
+        <button id="tts-warning-dismiss" class="tts-warning-dismiss" title="Zavřít">✕</button>
+      </div>
+      <div id="chat-panel-wrapper">
+        <div class="chat">
+          <div id="message-send" class="message-container">
+            <textarea id="message" rows="1" placeholder="Napiš zprávu..." aria-label="Message"></textarea>
+            <button id="send" disabled>Odeslat</button>
+            <button id="mic" disabled title="Mluvit">🎙</button>
+          </div>
+        </div>
+
+        <div id="history" class="history"></div>
+      </div>
+
+      <div id="tts-preview-panel" style="display:none;">
+        <h3>Náhled hlasů</h3>
+
+        <label for="preview-text">Text k přečtení:</label>
+        <textarea id="preview-text" rows="3">Dobrý den, já jsem asistent Petbot. Jsem tady od toho, abych vám pomáhal a dělal vám společnost. Jak se dnes máte?</textarea>
+
+        <div class="preview-template-buttons">
+          <button id="preview-template-male" type="button">Načíst výchozí text (mužský)</button>
+          <button id="preview-template-female" type="button">Načíst výchozí text (ženský)</button>
+        </div>
+
+        <div class="preview-speed-row">
+          <label for="preview-speed" style="margin-bottom:0;">Rychlost:</label>
+          <input type="range" id="preview-speed" min="0.80" max="1.0" step="0.05" value="1.0" aria-label="Rychlost náhledu">
+          <span id="preview-speed-value">1.00</span>
+        </div>
+
+        <label class="preview-speakers-label">Hlasy:</label>
+        <ul class="preview-speaker-list">
+          {% for speaker in tts_speakers %}
+          <li class="preview-speaker-row" data-speaker-id="{{ speaker.id }}" data-speaker-name="{{ speaker.name }}">
+            <button class="preview-play-btn" title="Přehrát">▶</button>
+            <span class="preview-speaker-name">{{ speaker.name }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+
+        <div id="preview-error"></div>
+
+        <div class="preview-bottom-bar">
+          <button id="preview-save" disabled>Nastavit vybraný hlas a rychlost i pro chat</button>
+          <span id="preview-save-status"></span>
+        </div>
+      </div>
+    </div> <!-- End of right column -->
+
+  </div> <!-- End of main container -->
+
+  <script>
+    // variable to be used in petbot.js
+    window.url_prefix = "{{ host_prefix }}";
+    // Check if window.location.port is available, otherwise default to 8080
+    window.ws_url = "{{ ws_protocol }}://" + window.location.hostname + "{{ ws_route }}";
+    window.asr_audio_enabled = {{ 'true' if asr_audio_enabled else 'false' }};
+  </script>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      const SCHEMA_VERSION = '4';
+      var ws;
+      var heartbeatInterval;
+      var connectButton = document.getElementById('connect');
+      var disconnectButton = document.getElementById('disconnect');
+      var sendButton = document.getElementById('send');
+      var tokenInput = document.getElementById('token');
+      var usernameInput = document.getElementById('username');
+      var messageInput = document.getElementById('message');
+      var agentSelect = document.getElementById('agents');
+      var agentChangeWarning = document.getElementById('agent-change-warning');
+      var sessionAgentId = null;
+
+      var kbDropzone = document.getElementById('kb-dropzone');
+      var kbTextarea = document.getElementById('kb-textarea');
+      var kbSubmitButton = document.getElementById('kb-submit');
+      var kbResetButton = document.getElementById('kb-reset');
+      var kbSourceSpan = document.getElementById('kb-source');
+      var droppedFileName = null;
+
+      const micButton = document.getElementById('mic');
+      const autoSendSpeechEl = document.getElementById('autoSendSpeech');
+      const endSilenceEl = document.getElementById('endSilenceMs');
+      const endSilenceValueEl = document.getElementById('endSilenceMsValue');
+      const ttsModeEl = document.getElementById('ttsMode');
+      const ttsSpeedEl = document.getElementById('ttsSpeed');
+      const ttsSpeedValueEl = document.getElementById('ttsSpeedValue');
+      const autoListenEl = document.getElementById('autoListen');
+      const showStatsEl = document.getElementById('showStats');
+
+      let responseDurationsSec = [];
+      let responseStartDurationsSec = [];
+      let sawInitialAssistantGreeting = false;
+
+      // Server TTS speaker mapping (generated from config)
+      const speakerMap = {
+        {% for speaker in tts_speakers %}
+        "{{ speaker.id }}": "{{ speaker.name }}",
+        {% endfor %}
+      };
+
+      function getClientTtsSettings() {
+        return {
+          tts_mode: ttsModeEl.value,
+        };
+      }
+
+      function applyStatsVisibility(enabled) {
+        document.body.classList.toggle('stats-enabled', !!enabled);
+      }
+
+      function formatSecondsOneDecimal(value) {
+        return Number(value).toFixed(1);
+      }
+
+      function buildAssistantStatsText(system_msg) {
+        if (typeof system_msg.duration_s !== 'number') {
+          return '';
+        }
+        let txt = '(' + formatSecondsOneDecimal(system_msg.duration_s) + ' s';
+        if (typeof system_msg.time_to_answer_stream_s === 'number') {
+          txt += ', začátek odpovědi ' + formatSecondsOneDecimal(system_msg.time_to_answer_stream_s) + ' s';
+        }
+        txt += ')';
+        return txt;
+      }
+
+      function computeMeanMedian(values) {
+        if (!values.length) {
+          return null;
+        }
+        const sorted = values.slice().sort((a, b) => a - b);
+        const count = sorted.length;
+        const mean = sorted.reduce((acc, x) => acc + x, 0) / count;
+        const median = (count % 2 === 1)
+          ? sorted[(count - 1) / 2]
+          : (sorted[count / 2 - 1] + sorted[count / 2]) / 2;
+        return { count: count, mean: mean, median: median };
+      }
+
+      function maybeAppendSessionStats(historyDiv) {
+        const completedStats = computeMeanMedian(responseDurationsSec);
+        const startStats = computeMeanMedian(responseStartDurationsSec);
+        if (!completedStats || !startStats) {
+          return;
+        }
+
+        const statsDiv = document.createElement('div');
+        statsDiv.className = 'session-stats-summary';
+        statsDiv.innerHTML =
+          '<span class="role">Statistiky: </span><br>' +
+          '<span>Páry zpráv uživatel—Petbot: ' + completedStats.count + '</span><br>' +
+          '<span>Průměr: ' + formatSecondsOneDecimal(completedStats.mean) + ' s, medián: ' + formatSecondsOneDecimal(completedStats.median) + ' s</span><br>' +
+          '<span>Do začátku odpovědi — průměr: ' + formatSecondsOneDecimal(startStats.mean) + ' s, medián: ' + formatSecondsOneDecimal(startStats.median) + ' s</span>';
+        historyDiv.appendChild(statsDiv);
+      }
+
+      function sendClientTtsSettings() {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({
+            type: 'set_tts_settings',
+            ...getClientTtsSettings()
+          }));
+        }
+      }
+
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const asrAudioUploadEnabled = !!window.asr_audio_enabled;
+
+      function hasASRSupport() {
+        return !!SpeechRecognition;
+      }
+
+      function generateSessionId() {
+        if (window.crypto && window.crypto.randomUUID) {
+          return window.crypto.randomUUID();
+        }
+        return 'sess-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+      }
+
+      let asrSessionId = generateSessionId();
+      let utteranceCounter = 0;
+      let asrSegmentCounter = 0;
+      let asrSegments = [];
+      let asrRawText = '';
+      let uploadedSegmentMeta = {};
+      let pendingUploadItems = [];
+      let micMediaStream = null;
+      let currentRecorder = null;
+      let currentRecorderChunks = [];
+      let currentSegmentId = null;
+      let rotatingRecorder = false;
+      let recorderStopPromise = null;
+
+      let recognition = null;
+      let recognizing = false;
+      let finalBuf = "";
+      let interimBuf = "";
+      let endTimer = null;
+      const DEFAULT_END_SILENCE_MS = 4000;
+      const MIN_END_SILENCE_MS = 1000;
+      const MAX_END_SILENCE_MS = 6000;
+      const END_SILENCE_STEP_MS = 500;
+      let endSilenceMs = DEFAULT_END_SILENCE_MS;
+      let tts = window.speechSynthesis;
+      let ttsVoice = null;
+      let asrShouldRun = false;
+      let ignoreAsrUntil = 0;
+      var waitingForResponse = false;
+      let autoListenArmed = false; // becomes true after first manual mic start
+      let ttsIsSpeaking = false;
+
+      // Web Audio TTS state
+      let audioCtx = null;
+      let ttsAbortController = null;
+      let nextAudioTime = 0;
+      let activeTtsSources = new Set();
+
+      // TTS error warning – show only once per session
+      let ttsErrorShown = false;
+      const ttsWarningBanner = document.getElementById('tts-warning-banner');
+      const ttsWarningDismiss = document.getElementById('tts-warning-dismiss');
+
+      function getSelectedTtsSpeed() {
+        return normalizeTtsSpeed(ttsSpeedEl?.value);
+      }
+
+      function updateTtsSpeedAvailability() {
+        if (!ttsSpeedEl) return;
+        ttsSpeedEl.disabled = (ttsModeEl.value === 'off');
+      }
+
+      function normalizeTtsSpeed(value) {
+        const parsed = Number(value);
+        if (!Number.isFinite(parsed)) {
+          return 1.0;
+        }
+
+        const rounded = Math.round(parsed * 20) / 20;
+        return Math.min(1.0, Math.max(0.8, rounded));
+      }
+
+      function formatTtsSpeed(value) {
+        return normalizeTtsSpeed(value).toFixed(2).replace('.', ',');
+      }
+
+      function applyTtsSpeed(value) {
+        const normalized = normalizeTtsSpeed(value);
+        if (ttsSpeedEl) {
+          ttsSpeedEl.value = normalized.toFixed(2);
+        }
+        if (ttsSpeedValueEl) {
+          ttsSpeedValueEl.textContent = formatTtsSpeed(normalized);
+        }
+        return normalized;
+      }
+
+      function normalizeEndSilenceMs(value) {
+        const parsed = Number(value);
+        if (!Number.isFinite(parsed)) {
+          return DEFAULT_END_SILENCE_MS;
+        }
+
+        const rounded = Math.round(parsed / END_SILENCE_STEP_MS) * END_SILENCE_STEP_MS;
+        return Math.min(MAX_END_SILENCE_MS, Math.max(MIN_END_SILENCE_MS, rounded));
+      }
+
+      function formatEndSilenceMs(value) {
+        return (value / 1000).toFixed(1).replace('.', ',') + ' s';
+      }
+
+      function applyEndSilenceMs(value) {
+        endSilenceMs = normalizeEndSilenceMs(value);
+        if (endSilenceEl) {
+          endSilenceEl.value = String(endSilenceMs);
+        }
+        if (endSilenceValueEl) {
+          endSilenceValueEl.textContent = formatEndSilenceMs(endSilenceMs);
+        }
+        return endSilenceMs;
+      }
+
+      // Recording visual state helpers
+      function setMicRecording(active) {
+        if (active) {
+          micButton.textContent = '⏹';
+          micButton.style.fontSize = '1.5em';
+          micButton.classList.add('recording');
+        } else {
+          micButton.textContent = '🎙';
+          micButton.style.fontSize = '2.0em';
+          micButton.classList.remove('recording');
+        }
+      }
+
+      // Show ⏹ without recording animation (disabled/waiting state after auto-send)
+      function setMicWaiting() {
+        micButton.textContent = '⏹';
+        micButton.style.fontSize = '1.5em';
+        micButton.classList.remove('recording');
+      }
+
+      function showTtsWarning() {
+        if (ttsErrorShown) return;   // only warn once
+        ttsErrorShown = true;
+        const el = document.getElementById('tts-warning-text');
+        el.textContent = '⚠ Hlasový výstup (TTS) není dostupný. Odpovědi budou pouze textové.';
+        ttsWarningBanner.style.display = 'flex';
+      }
+
+      ttsWarningDismiss.addEventListener('click', function() {
+        ttsWarningBanner.style.display = 'none';
+      });
+
+
+      function updateKnowledgeBaseStatus(info) {
+        if (info && kbSourceSpan) {
+          kbSourceSpan.textContent = info.source + ' (' + info.length + ' characters)';
+        }
+      }
+
+      function sendKnowledgeBase(content, sourceName) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({
+            type: 'set_knowledge_base',
+            content: content,
+            source_name: sourceName
+          }));
+        } else {
+          // Store for sending on connect
+          sessionStorage.setItem('pendingKnowledgeBase', content);
+          sessionStorage.setItem('pendingKnowledgeBaseSource', sourceName);
+          updateKnowledgeBaseStatus({ source: sourceName + ' (pending)', length: content.length });
+        }
+      }
+
+      // Drag & drop handlers
+      kbDropzone.addEventListener('dragover', function(e) {
+        e.preventDefault();
+        kbDropzone.classList.add('dragover');
+      });
+
+      kbDropzone.addEventListener('dragleave', function(e) {
+        e.preventDefault();
+        kbDropzone.classList.remove('dragover');
+      });
+
+      kbDropzone.addEventListener('drop', function(e) {
+        e.preventDefault();
+        kbDropzone.classList.remove('dragover');
+
+        var file = e.dataTransfer.files[0];
+        if (file && file.name.endsWith('.txt')) {
+          droppedFileName = file.name;
+          var reader = new FileReader();
+          reader.onload = function(e) {
+            kbTextarea.value = e.target.result;
+            kbDropzone.textContent = 'Uploaded: ' + droppedFileName;
+          };
+          reader.readAsText(file);
+        } else {
+          alert('Only .txt files are supported.');
+        }
+      });
+
+      kbSubmitButton.addEventListener('click', function() {
+        var content = kbTextarea.value.trim();
+        if (!content) {
+          alert('Add text or upload a file.');
+          return;
+        }
+        var sourceName = droppedFileName || 'custom text';
+        sendKnowledgeBase(content, sourceName);
+      });
+
+      kbResetButton.addEventListener('click', function() {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'reset_knowledge_base' }));
+        } else {
+          // Update UI immediately when not connected
+          kbSourceSpan.textContent = 'default (pacient.txt)';
+        }
+        kbTextarea.value = '';
+        droppedFileName = null;
+        kbDropzone.textContent = 'Drag & drop .txt file here';
+        sessionStorage.removeItem('pendingKnowledgeBase');
+        sessionStorage.removeItem('pendingKnowledgeBaseSource');
+      });
+
+      kbTextarea.addEventListener('input', function() {
+        if (droppedFileName) {
+          droppedFileName = null;
+          kbDropzone.textContent = 'Drag & drop .txt file here';
+        }
+      });
+
+      function updateButtons() {
+        const connected = (ws && ws.readyState === WebSocket.OPEN);
+
+        if (connected) {
+          connectButton.disabled = true;
+          disconnectButton.disabled = false;
+          // Send disabled only while waiting for assistant
+          sendButton.disabled = waitingForResponse;
+          // Mic disabled while waiting OR while speaking
+          micButton.disabled = waitingForResponse || ttsIsSpeaking;
+        } else {
+          connectButton.disabled = false;
+          disconnectButton.disabled = true;
+          sendButton.disabled = true;
+          micButton.disabled = true;
+        }
+
+        if (!connected || !sessionAgentId || agentSelect.value === sessionAgentId) {
+          agentChangeWarning.style.display = 'none';
+        } else {
+          agentChangeWarning.style.display = 'block';
+        }
+      }
+
+      function autoResizeMessageInput(keepBottomVisible = false) {
+        if (!messageInput) return;
+
+        const MESSAGE_INPUT_MAX_HEIGHT_PX = 180;
+
+        // Reset first so scrollHeight reflects current wrapped content precisely.
+        messageInput.style.height = '0px';
+
+        const fullHeight = messageInput.scrollHeight;
+        const targetHeight = Math.min(fullHeight, MESSAGE_INPUT_MAX_HEIGHT_PX);
+        const needsScroll = fullHeight > MESSAGE_INPUT_MAX_HEIGHT_PX;
+
+        messageInput.style.height = targetHeight + 'px';
+        messageInput.style.overflowY = needsScroll ? 'auto' : 'hidden';
+
+        if (needsScroll || keepBottomVisible) {
+          messageInput.scrollTop = messageInput.scrollHeight;
+        } else {
+          messageInput.scrollTop = 0;
+        }
+      }
+
+      function startHeartbeat() {
+        if (heartbeatInterval) {
+          clearInterval(heartbeatInterval);
+        }
+        heartbeatInterval = setInterval(() => {
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'ping' })); // Send a heartbeat ping
+            console.log('Heartbeat sent');
+          }
+        }, 240000); // 240 seconds
+      }
+
+      function stopHeartbeat() {
+        if (heartbeatInterval) {
+          clearInterval(heartbeatInterval);
+          heartbeatInterval = null;
+        }
+      }
+
+      connectButton.addEventListener('click', function() {
+        var token = tokenInput.value;
+        var username = usernameInput.value;
+        var agent = agentSelect.value;
+        if (!(token && username)) {
+          alert("Zadej prosím Jméno i Heslo.");
+          return;
+        }
+
+        sessionStorage.setItem('accessToken', token);
+        sessionStorage.setItem('username', username);
+        sessionStorage.setItem('agent', agent);
+        ws = new WebSocket(window.ws_url);
+
+        ws.onopen = function() {
+          asrSessionId = generateSessionId();
+          utteranceCounter = 0;
+          resetAsrUtteranceState();
+          responseDurationsSec = [];
+          responseStartDurationsSec = [];
+          sawInitialAssistantGreeting = false;
+
+          ws.send(JSON.stringify({
+            token: token,
+            clientid: username,
+            agent: agent,
+            ...getClientTtsSettings()
+          }));
+          sessionAgentId = agent;
+          waitingForResponse = true; // Assistant sends first message after connect
+          updateButtons();
+          startHeartbeat();
+
+          var pendingKB = sessionStorage.getItem('pendingKnowledgeBase');
+          var pendingKBSource = sessionStorage.getItem('pendingKnowledgeBaseSource');
+          if (pendingKB) {
+            ws.send(JSON.stringify({
+              type: 'set_knowledge_base',
+              content: pendingKB,
+              source_name: pendingKBSource || 'custom'
+            }));
+          }
+          // Request current knowledge base info
+          ws.send(JSON.stringify({ type: 'get_knowledge_base_info' }));
+
+          console.log('Connected!');
+        };
+
+        ws.onerror = function(error) {
+          console.error('WebSocket Error: ', error);
+          alert('WebSocket Error: ' + error.message);
+          updateButtons();
+        };
+
+        ws.onclose = function(event) {
+          resetSpeechSession();
+
+          stopHeartbeat();
+          sessionAgentId = null;
+          agentChangeWarning.style.display = 'none';
+          console.log('WebSocket closed', event.code, event.reason);
+          if (event.reason) {
+            alert(event.reason)
+          }
+
+          console.log('Disconnected!');
+
+          // remove intermediate image
+          var historyDiv = document.getElementById('history');
+          var intermediateDiv = document.getElementById('intermediate');
+
+          if (intermediateDiv) {
+            intermediateDiv.remove();
+          }
+
+          if (event.reason !== "Nesprávné heslo!") {
+            var rawhistoryDiv = document.getElementById('raw_history');
+            var pre = document.createElement('pre');
+            pre.textContent = JSON.stringify({"event": "disconnected"}, null, 2);
+            rawhistoryDiv.appendChild(pre);
+
+            maybeAppendSessionStats(historyDiv);
+
+            var newMessageDiv = document.createElement('div');
+            newMessageDiv.innerHTML = '<span class="connection-message">Odpojeno.</span>';
+            historyDiv.appendChild(newMessageDiv);
+          }
+
+          historyDiv.scrollTop = historyDiv.scrollHeight;
+        };
+
+        let dotCount = 0;
+        let dotInterval;
+        let currentMessage = '';
+        let streamingDiv = null;
+
+        // remove potential intermediate div from previous connection
+        var intermediateDiv = document.getElementById('intermediate');
+        if (intermediateDiv) {
+          intermediateDiv.remove();
+        }
+
+        ws.onmessage = function(event) {
+          var system_msg = JSON.parse(event.data);
+
+          var historyDiv = document.getElementById('history');
+          var intermediateDiv = document.getElementById('intermediate');
+
+          if (system_msg.type === 'intermediate') {
+            if (!intermediateDiv) {
+              intermediateDiv = document.createElement('div');
+              intermediateDiv.id = 'intermediate';
+              historyDiv.appendChild(intermediateDiv);
+            }
+
+            currentMessage = system_msg.txt;
+            intermediateDiv.textContent = currentMessage + '.'.repeat(dotCount);
+
+            if (!dotInterval) {
+              dotInterval = setInterval(() => {
+                dotCount = (dotCount + 1) % 4; // Cycle through 0, 1, 2, 3
+                intermediateDiv.textContent = currentMessage  + '.'.repeat(dotCount);
+              }, 500);
+            } else {
+              currentMessage = system_msg.txt;
+            }
+          } else if (system_msg.type === 'stream') {
+              if (intermediateDiv) {
+                intermediateDiv.remove();
+                clearInterval(dotInterval);
+                dotInterval = null;
+              }
+              if (!streamingDiv) {
+                streamingDiv = document.createElement('div');
+                streamingDiv.innerHTML = '<span class="role">Petbot: </span><span class="assistant-message"></span>';
+                historyDiv.appendChild(streamingDiv);
+              }
+
+              let contentSpan = streamingDiv.querySelector('.assistant-message');
+              contentSpan.textContent += system_msg.txt;
+          } else if (system_msg.role === 'assistant') {
+            if (intermediateDiv) {
+              intermediateDiv.remove();
+              clearInterval(dotInterval);
+              dotInterval = null;
+            }
+            if (streamingDiv) {
+              streamingDiv.remove();
+              streamingDiv = null;
+            }
+
+            // Assistant finished responding
+            waitingForResponse = false;
+
+            // If server TTS is about to start, block mic immediately
+            const ttsMode = ttsModeEl.value;
+            const ttsWillPlay = (ttsMode === 'browser') ||
+                                (ttsMode !== 'off' && speakerMap[ttsMode]);
+            if (ttsMode !== 'off' && ttsMode !== 'browser' && speakerMap[ttsMode]) {
+              ttsIsSpeaking = true;
+            }
+
+            // If auto-listen will restart recording after TTS, keep ⏹ (waiting)
+            // Otherwise reset to 🎙
+            if (hasASRSupport() && autoListenArmed && autoListenEl?.checked && ttsWillPlay) {
+              setMicWaiting();
+            } else {
+              setMicRecording(false);
+            }
+            updateButtons();
+
+            // Dispatch TTS based on selected mode
+            if (ttsMode === 'browser') {
+              speakText(system_msg.txt);
+            } else if (ttsMode !== 'off' && speakerMap[ttsMode]) {
+              playServerTTS(system_msg.txt, speakerMap[ttsMode]);
+            } else {
+              maybeAutoListen('assistant-no-tts');
+            }
+
+            var rawhistoryDiv = document.getElementById('raw_history');
+            var pre = document.createElement('pre');
+            pre.textContent = JSON.stringify(system_msg, null, 2);
+            rawhistoryDiv.appendChild(pre);
+
+            const isInitialGreeting = !sawInitialAssistantGreeting;
+            if (!sawInitialAssistantGreeting) {
+              sawInitialAssistantGreeting = true;
+            }
+
+            var newMessageDiv = document.createElement('div');
+            console.log(system_msg);
+            var assistantHtml = '<span class="role">Petbot: </span><span class="assistant-message">' + system_msg.txt.trim() + '</span>';
+            if (!isInitialGreeting && typeof system_msg.duration_s === 'number') {
+              responseDurationsSec.push(system_msg.duration_s);
+              responseStartDurationsSec.push(
+                (typeof system_msg.time_to_answer_stream_s === 'number')
+                  ? system_msg.time_to_answer_stream_s
+                  : system_msg.duration_s
+              );
+              assistantHtml += '<span class="assistant-stats">' + buildAssistantStatsText(system_msg) + '</span>';
+            }
+            newMessageDiv.innerHTML = assistantHtml;
+            historyDiv.appendChild(newMessageDiv);
+          }
+
+          if (system_msg.type === 'knowledge_base_updated' || system_msg.type === 'knowledge_base_info') {
+            updateKnowledgeBaseStatus(system_msg.info);
+          }
+
+          historyDiv.scrollTop = historyDiv.scrollHeight;
+        };
+      });
+
+      disconnectButton.addEventListener('click', function() {
+        resetSpeechSession();
+        sessionAgentId = null;
+        agentChangeWarning.style.display = 'none';
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.close();
+        }
+      });
+
+      sendButton.addEventListener('click', async function() {
+        var messageText = messageInput.value.trim()
+        // If the message is empty, do nothing.
+        if (!messageText) {
+          return;
+        }
+
+        // Stop ASR if it's running — prevents late results from reappearing in the input
+        const wasRecording = recognizing || asrShouldRun;
+        if (wasRecording) {
+          ignoreAsrUntil = Date.now() + 1000;
+          stopASR();
+        }
+
+        // Clear ASR buffers to prevent stale text from reappearing
+        finalBuf = "";
+        interimBuf = "";
+
+        messageInput.value = '';
+        autoResizeMessageInput();
+        var jsonMessage;
+        try {
+          jsonMessage = await buildUserMessagePayload(messageText);
+        } catch (e) {
+          console.error('[ASR] payload build failed, sending text-only message', e);
+          jsonMessage = {
+            role: 'user',
+            session_id: asrSessionId,
+            utterance_id: nextUtteranceId(),
+            usr: { txt: messageText },
+            clientid: usernameInput.value,
+            schema_version: SCHEMA_VERSION,
+          };
+        }
+        var historyDiv = document.getElementById('history');
+        var newMessageDiv = document.createElement('div');
+        newMessageDiv.innerHTML = '<span class="role">' + usernameInput.value + ': </span><span class="user-message">' + messageText + '</span>';
+
+        var rawhistoryDiv = document.getElementById('raw_history');
+        var pre = document.createElement('pre');
+        pre.textContent = JSON.stringify(jsonMessage, null, 2);
+        rawhistoryDiv.appendChild(pre);
+
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          historyDiv.appendChild(newMessageDiv);
+          historyDiv.scrollTop = historyDiv.scrollHeight;
+          ws.send(JSON.stringify(jsonMessage));
+          resetAsrUtteranceState();
+          waitingForResponse = true;
+          updateButtons();
+          // If ASR was active and auto-listen will resume, show waiting state
+          if (wasRecording && autoListenArmed && autoListenEl?.checked) {
+            setMicWaiting();
+          }
+        } else {
+          alert('WebSocket is not connected.');
+        }
+      });
+
+      usernameInput.addEventListener('keypress', function(event) {
+          if (event.key === 'Enter') {
+              connectButton.click();
+          }
+      });
+
+      messageInput.addEventListener('keydown', function(event) {
+        if (event.key === 'Enter' && !event.shiftKey) {
+          event.preventDefault();
+          sendButton.click();
+        }
+      });
+
+      messageInput.addEventListener('input', function() {
+        autoResizeMessageInput();
+      });
+
+      var savedToken = sessionStorage.getItem('accessToken');
+      if (savedToken) {
+        tokenInput.value = savedToken;
+      }
+      var savedUsername = sessionStorage.getItem('username');
+      if (savedUsername) {
+        usernameInput.value = savedUsername;
+      }
+      autoResizeMessageInput();
+      var savedAgent = sessionStorage.getItem('agent');
+      if (savedAgent && Array.from(agentSelect.options).some(option => option.value === savedAgent)) {
+        agentSelect.value = savedAgent;
+      }
+      agentSelect.addEventListener('change', function() {
+        sessionStorage.setItem('agent', agentSelect.value);
+        updateButtons();
+      });
+      var savedTtsMode = sessionStorage.getItem('ttsMode');
+      if (savedTtsMode) {
+        ttsModeEl.value = savedTtsMode;
+      }
+
+      var savedTtsSpeed = sessionStorage.getItem('ttsSpeed');
+      applyTtsSpeed(savedTtsSpeed || 1.0);
+      sessionStorage.setItem('ttsSpeed', ttsSpeedEl.value);
+
+      const savedEndSilenceMs = sessionStorage.getItem('endSilenceMs');
+      applyEndSilenceMs(savedEndSilenceMs || DEFAULT_END_SILENCE_MS);
+      sessionStorage.setItem('endSilenceMs', String(endSilenceMs));
+
+      if (ttsModeEl.value === 'browser' && !('speechSynthesis' in window)) {
+        ttsModeEl.value = 'off';
+        sessionStorage.setItem('ttsMode', 'off');
+      }
+      updateTtsSpeedAvailability();
+
+      ttsModeEl.addEventListener('change', function() {
+        if (ttsModeEl.value === 'browser' && !('speechSynthesis' in window)) {
+          showTtsWarning();
+          ttsModeEl.value = 'off';
+        }
+
+        sessionStorage.setItem('ttsMode', ttsModeEl.value);
+        updateTtsSpeedAvailability();
+        sendClientTtsSettings();
+      });
+
+      ttsSpeedEl.addEventListener('input', function() {
+        applyTtsSpeed(ttsSpeedEl.value);
+        sessionStorage.setItem('ttsSpeed', ttsSpeedEl.value);
+      });
+
+      endSilenceEl.addEventListener('input', function() {
+        applyEndSilenceMs(endSilenceEl.value);
+        sessionStorage.setItem('endSilenceMs', String(endSilenceMs));
+      });
+
+      const savedShowStats = sessionStorage.getItem('showStats') === 'true';
+      showStatsEl.checked = savedShowStats;
+      applyStatsVisibility(savedShowStats);
+      showStatsEl.addEventListener('change', function() {
+        const enabled = !!showStatsEl.checked;
+        sessionStorage.setItem('showStats', enabled ? 'true' : 'false');
+        applyStatsVisibility(enabled);
+      });
+
+      function pickCzechVoice() {
+        const voices = tts.getVoices() || [];
+        // Prefer cs-CZ, then any cs*
+        return (
+          voices.find(v => v.lang === 'cs-CZ') ||
+          voices.find(v => (v.lang || '').startsWith('cs')) ||
+          null
+        );
+      }
+
+      tts.onvoiceschanged = () => { ttsVoice = pickCzechVoice(); };
+      ttsVoice = pickCzechVoice();
+
+      function maybeAutoListen(reason = '') {
+        if (!hasASRSupport()) return;
+        if (!autoListenEl?.checked) return;
+        if (!autoListenArmed) return; // avoid browsers rejecting start without user gesture
+        if (!(ws && ws.readyState === WebSocket.OPEN)) return;
+        if (waitingForResponse) return;
+        if (ttsIsSpeaking) return;
+        if (recognizing || asrShouldRun) return;
+
+        // small delay avoids races with onend/updateButtons
+        setTimeout(() => {
+          // Re-check all conditions after the delay
+          if (!hasASRSupport()) return;
+          if (!autoListenArmed || asrShouldRun || recognizing || waitingForResponse || ttsIsSpeaking) return;
+          try { startASR(); }
+          catch (e) { console.error('[ASR] autoListen start failed', reason, e); }
+        }, 150);
+      }
+
+      function resetSpeechSession() {
+        // Stop ASR + clear its state
+        try { stopASR(); } catch (e) {}
+
+        if (currentRecorder && currentRecorder.state === 'recording') {
+          closeRecorderForCurrentSegment().catch((e) => {
+            console.error('[ASR] recorder stop during session reset failed', e);
+          });
+        }
+        if (micMediaStream) {
+          micMediaStream.getTracks().forEach((track) => {
+            try { track.stop(); } catch (e) {}
+          });
+          micMediaStream = null;
+        }
+        resetAsrUtteranceState();
+        asrSessionId = generateSessionId();
+        utteranceCounter = 0;
+
+        finalBuf = "";
+        interimBuf = "";
+        ignoreAsrUntil = 0;
+
+        // Cancel any browser TTS
+        if (tts) {
+          try { tts.cancel(); } catch (e) {}
+        }
+
+        // Cancel any server TTS
+        stopServerTTS();
+
+        ttsIsSpeaking = false;
+
+        // Reset TTS error banner for new session
+        ttsErrorShown = false;
+        if (ttsWarningBanner) ttsWarningBanner.style.display = 'none';
+
+        // Require a new user gesture next time
+        autoListenArmed = false;
+        waitingForResponse = false;
+
+        // UI reset
+        setMicRecording(false);
+        updateButtons();
+      }
+
+      function speakText(text) {
+        if (ttsModeEl.value !== 'browser') return;
+        if (!('speechSynthesis' in window)) return;
+        if (!text || !text.trim()) return;
+
+        // Stop any current speech so we don't queue endlessly
+        tts.cancel();
+
+        const utt = new SpeechSynthesisUtterance(text.trim());
+        utt.lang = 'cs-CZ';
+        if (ttsVoice) utt.voice = ttsVoice;
+
+        // Helpful for elderly users: slightly slower rate
+        utt.rate = getSelectedTtsSpeed();
+
+        utt.onstart = () => {
+          ttsIsSpeaking = true;
+          // Avoid the bot transcribing itself
+          if (recognizing || asrShouldRun) stopASR();
+          updateButtons(); // disables mic while speaking
+        };
+
+        utt.onend = () => {
+          ttsIsSpeaking = false;
+          updateButtons();       // re-enable mic if allowed
+          maybeAutoListen('tts-end');  // <- THIS is the auto-start after assistant speech
+        };
+
+        utt.onerror = (e) => {
+          console.error('[TTS] Browser speech error:', e.error);
+          ttsIsSpeaking = false;
+          updateButtons();
+          maybeAutoListen('tts-error');
+        };
+
+        tts.speak(utt);
+      }
+
+      // ── Server-side TTS (Web Audio streaming) ──────────────────
+
+      function parseSampleRate(contentType) {
+        if (!contentType) return 24000;
+        const m = contentType.match(/rate=(\d+)/i);
+        return m ? Number(m[1]) : 24000;
+      }
+
+      function pcm16leToFloat32(bytes) {
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        const samples = new Float32Array(bytes.byteLength / 2);
+        for (let i = 0; i < samples.length; i++) {
+          samples[i] = view.getInt16(i * 2, true) / 32768;
+        }
+        return samples;
+      }
+
+      function scheduleAudioChunk(floatSamples, sampleRate) {
+        const buffer = audioCtx.createBuffer(1, floatSamples.length, sampleRate);
+        buffer.copyToChannel(floatSamples, 0, 0);
+
+        const source = audioCtx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(audioCtx.destination);
+
+        activeTtsSources.add(source);
+        source.onended = () => {
+          activeTtsSources.delete(source);
+        };
+
+        const now = audioCtx.currentTime;
+        if (nextAudioTime < now + 0.03) {
+          nextAudioTime = now + 0.03;
+        }
+        source.start(nextAudioTime);
+        nextAudioTime += buffer.duration;
+      }
+
+      function stopServerTTS() {
+        if (ttsAbortController) {
+          ttsAbortController.abort();
+          ttsAbortController = null;
+        }
+
+        for (const source of activeTtsSources) {
+          try { source.stop(); } catch (e) {}
+        }
+        activeTtsSources.clear();
+
+        if (audioCtx) {
+          nextAudioTime = audioCtx.currentTime;
+        } else {
+          nextAudioTime = 0;
+        }
+      }
+
+      async function playServerTTS(text, speaker) {
+        if (!text || !text.trim()) return;
+
+        // Stop previous playback first
+        stopServerTTS();
+
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+
+        const controller = new AbortController();
+        ttsAbortController = controller;
+
+        // Mark speaking immediately, before any await
+        ttsIsSpeaking = true;
+        if (recognizing || asrShouldRun) stopASR();
+        updateButtons();
+
+        const payload = {
+          text: text.trim(),
+          language: "cs",
+          speaker: speaker,
+          speed: getSelectedTtsSpeed(),
+        };
+
+        try {
+          await audioCtx.resume();
+
+          const resp = await fetch(window.url_prefix + "/api/speak", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            signal: controller.signal,
+          });
+
+          if (!resp.ok || !resp.body) {
+            const bodyText = await resp.text();
+            console.error("TTS error:", resp.status, bodyText);
+            showTtsWarning();
+            return;
+          }
+
+          const sampleRate = parseSampleRate(resp.headers.get("content-type"));
+          const reader = resp.body.getReader();
+          let leftover = new Uint8Array(0);
+          let isFirstChunk = true;
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (!value || value.length === 0) continue;
+
+            // Check the very first chunk for the TTS error sentinel (4 null bytes + JSON)
+            if (isFirstChunk) {
+              isFirstChunk = false;
+              if (value.length >= 4 && value[0] === 0 && value[1] === 0 && value[2] === 0 && value[3] === 0) {
+                const jsonBytes = value.slice(4);
+                try {
+                  const errObj = JSON.parse(new TextDecoder().decode(jsonBytes));
+                  console.error("TTS synthesis error:", errObj);
+                } catch (e) {
+                  console.error("TTS synthesis error");
+                }
+                showTtsWarning();
+                return;
+              }
+            }
+
+            let bytes = value;
+            if (leftover.length) {
+              const merged = new Uint8Array(leftover.length + bytes.length);
+              merged.set(leftover, 0);
+              merged.set(bytes, leftover.length);
+              bytes = merged;
+              leftover = new Uint8Array(0);
+            }
+
+            if (bytes.length % 2 === 1) {
+              leftover = bytes.slice(bytes.length - 1);
+              bytes = bytes.slice(0, bytes.length - 1);
+            }
+
+            if (bytes.length) {
+              const floatSamples = pcm16leToFloat32(bytes);
+              scheduleAudioChunk(floatSamples, sampleRate);
+            }
+          }
+
+          // Wait until the last scheduled audio should actually finish playing
+          const remainingMs = Math.max(0, (nextAudioTime - audioCtx.currentTime) * 1000);
+          if (remainingMs > 0) {
+            await new Promise(resolve => setTimeout(resolve, remainingMs + 100));
+          }
+
+        } catch (err) {
+          if (err.name !== "AbortError") {
+            console.error("Server TTS error:", err.message);
+            showTtsWarning();
+          }
+        } finally {
+          // Ignore stale cleanup if a newer run replaced this one
+          if (ttsAbortController !== controller) return;
+
+          ttsAbortController = null;
+          ttsIsSpeaking = false;
+          nextAudioTime = audioCtx ? audioCtx.currentTime : 0;
+          updateButtons();
+          maybeAutoListen('server-tts-end');
+        }
+      }
+
+      function resetAsrUtteranceState() {
+        asrSegmentCounter = 0;
+        asrSegments = [];
+        asrRawText = '';
+        uploadedSegmentMeta = {};
+        pendingUploadItems = [];
+        currentSegmentId = null;
+      }
+
+      function nextSegmentId() {
+        asrSegmentCounter += 1;
+        return 'seg-' + asrSegmentCounter;
+      }
+
+      function nextUtteranceId() {
+        utteranceCounter += 1;
+        return asrSessionId + ':u' + utteranceCounter;
+      }
+
+      async function ensureMicMediaStream() {
+        if (micMediaStream && micMediaStream.active) return micMediaStream;
+        micMediaStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        return micMediaStream;
+      }
+
+      function canRecordAudio() {
+        return asrAudioUploadEnabled && !!navigator.mediaDevices && !!window.MediaRecorder;
+      }
+
+      async function openRecorderForSegment(segmentId) {
+        if (!canRecordAudio()) return;
+        const stream = await ensureMicMediaStream();
+
+        let recorder;
+        const mimeCandidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'];
+        let selectedMime = '';
+        for (const mimeType of mimeCandidates) {
+          if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(mimeType)) {
+            selectedMime = mimeType;
+            break;
+          }
+        }
+        recorder = selectedMime ? new MediaRecorder(stream, { mimeType: selectedMime }) : new MediaRecorder(stream);
+
+        const recorderChunks = [];
+        const recorderSegmentId = segmentId;
+
+        currentRecorder = recorder;
+        currentRecorderChunks = recorderChunks;
+        currentSegmentId = recorderSegmentId;
+        recorderStopPromise = null;
+
+        recorder.ondataavailable = (event) => {
+          if (event.data && event.data.size > 0) {
+            recorderChunks.push(event.data);
+          }
+        };
+
+        recorder.onstop = () => {
+          const blob = new Blob(recorderChunks, { type: recorder.mimeType || 'audio/webm' });
+          if (blob.size > 0 && recorderSegmentId) {
+            pendingUploadItems.push({ segment_id: recorderSegmentId, blob: blob, mime: blob.type || recorder.mimeType || 'application/octet-stream' });
+          }
+          if (currentRecorder === recorder) {
+            currentRecorder = null;
+            currentRecorderChunks = [];
+            currentSegmentId = null;
+          }
+        };
+
+        recorder.start();
+      }
+
+      async function closeRecorderForCurrentSegment() {
+        if (!currentRecorder) return;
+        if (recorderStopPromise) {
+          await recorderStopPromise;
+          return;
+        }
+        if (currentRecorder.state !== 'recording') return;
+
+        const recorderToClose = currentRecorder;
+        recorderStopPromise = new Promise((resolve) => {
+          const prevOnStop = recorderToClose.onstop;
+          recorderToClose.onstop = (event) => {
+            if (typeof prevOnStop === 'function') prevOnStop(event);
+            recorderStopPromise = null;
+            resolve();
+          };
+          try {
+            recorderToClose.stop();
+          } catch (e) {
+            recorderStopPromise = null;
+            resolve();
+          }
+        });
+        await recorderStopPromise;
+      }
+
+      async function rotateRecorderSegment() {
+        if (!canRecordAudio() || rotatingRecorder || !asrShouldRun) return;
+        rotatingRecorder = true;
+        try {
+          await closeRecorderForCurrentSegment();
+          if (asrShouldRun) {
+            await openRecorderForSegment(nextSegmentId());
+          }
+        } catch (e) {
+          console.error('[ASR] recorder rotation failed', e);
+        } finally {
+          rotatingRecorder = false;
+        }
+      }
+
+      async function uploadPendingAsrAudio(clientId, utteranceId) {
+        if (!asrAudioUploadEnabled || !pendingUploadItems.length) return;
+
+        const token = sessionStorage.getItem('accessToken') || tokenInput.value || '';
+        const uploads = pendingUploadItems.slice();
+        pendingUploadItems = [];
+
+        for (const item of uploads) {
+          const formData = new FormData();
+          formData.append('token', token);
+          formData.append('clientid', clientId);
+          formData.append('session_id', asrSessionId);
+          formData.append('utterance_id', utteranceId);
+          formData.append('segment_id', item.segment_id);
+          formData.append('audio', item.blob, item.segment_id + '.webm');
+
+          try {
+            const resp = await fetch(window.url_prefix + '/api/asr_audio', {
+              method: 'POST',
+              body: formData,
+            });
+            if (!resp.ok) {
+              const errTxt = await resp.text();
+              console.error('[ASR] upload failed', item.segment_id, resp.status, errTxt);
+              continue;
+            }
+            const uploadResult = await resp.json();
+            uploadedSegmentMeta[item.segment_id] = uploadResult;
+          } catch (e) {
+            console.error('[ASR] upload error', item.segment_id, e);
+          }
+        }
+      }
+
+      async function buildUserMessagePayload(messageText) {
+        const clientId = usernameInput.value;
+        const utteranceId = nextUtteranceId();
+
+        await closeRecorderForCurrentSegment();
+        await uploadPendingAsrAudio(clientId, utteranceId);
+
+        const segments = asrSegments.map((seg) => {
+          const uploaded = uploadedSegmentMeta[seg.segment_id] || {};
+          return {
+            segment_id: seg.segment_id,
+            text: seg.text,
+            audio_ref: uploaded.audio_ref || null,
+            audio_sha256: uploaded.sha256 || null,
+            audio_bytes: uploaded.bytes || null,
+            audio_mime: uploaded.mime || null,
+          };
+        });
+
+        const payload = {
+          role: 'user',
+          session_id: asrSessionId,
+          utterance_id: utteranceId,
+          usr: { txt: messageText },
+          clientid: clientId,
+          schema_version: SCHEMA_VERSION,
+        };
+
+        if (segments.length || asrRawText) {
+          payload.usr.asr = {
+            raw_text: asrRawText || null,
+            segments: segments,
+          };
+        }
+
+        return payload;
+      }
+
+      function scheduleEndOfUtterance() {
+        if (endTimer) clearTimeout(endTimer);
+
+        endTimer = setTimeout(() => {
+          const text = (finalBuf + " " + interimBuf).trim();
+
+          // Clear buffers early so a late onresult doesn't reuse them
+          finalBuf = "";
+          interimBuf = "";
+
+          if (!text) {
+            stopASR();
+            return;
+          }
+
+          // Ignore any late ASR results for a short window after commit
+          ignoreAsrUntil = Date.now() + 1000;
+
+          stopASR(false);              // stops recognition, keeps ⏹ icon
+          messageInput.value = text; // populate input for consistency/debugging
+          autoResizeMessageInput(true);
+          if (autoSendSpeechEl?.checked) sendButton.click();
+        }, endSilenceMs);
+      }
+
+      function stopASR(resetIcon = true) {
+        asrShouldRun = false;
+        if (endTimer) { clearTimeout(endTimer); endTimer = null; }
+        if (recognition) {
+          try { recognition.stop(); } catch (e) {}
+        }
+        if (currentRecorder && currentRecorder.state === 'recording') {
+          closeRecorderForCurrentSegment().catch((e) => {
+            console.error('[ASR] recorder stop failed', e);
+          });
+        }
+        recognizing = false;
+        if (resetIcon) {
+          setMicRecording(false);
+        } else {
+          setMicWaiting();
+        }
+      }
+
+      function startASR() {
+        if (!hasASRSupport()) {
+          asrShouldRun = false;
+          recognizing = false;
+          autoListenArmed = false;
+          setMicRecording(false);
+          updateButtons();
+          alert('Tento prohlížeč nepodporuje rozpoznávání řeči. Použij Chrome.');
+          return false;
+        }
+        if (!(ws && ws.readyState === WebSocket.OPEN)) {
+          alert('Nejdřív se připoj.');
+          return;
+        }
+        if (tts && tts.speaking) tts.cancel(); // "barge-in" browser TTS
+        stopServerTTS(); // "barge-in" server TTS
+        ttsIsSpeaking = false;
+        if (!recognition) {
+          recognition = new SpeechRecognition();
+          recognition.lang = 'cs-CZ';
+          recognition.interimResults = true;
+          recognition.continuous = true;
+
+          recognition.onresult = (event) => {
+            if (!asrShouldRun) return;
+            if (Date.now() < ignoreAsrUntil) return;
+            interimBuf = "";
+
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+              const res = event.results[i];
+              if (res.isFinal) {
+                const finalTxt = (res[0].transcript || '').trim();
+                if (finalTxt) {
+                  const segId = currentSegmentId || nextSegmentId();
+                  finalBuf += (finalBuf ? ", " : "") + finalTxt;
+                  asrRawText += (asrRawText ? ', ' : '') + finalTxt;
+                  asrSegments.push({ segment_id: segId, text: finalTxt });
+                }
+                rotateRecorderSegment();
+              } else {
+                interimBuf += res[0].transcript;
+              }
+            }
+
+            // Live display
+            if (finalBuf) {
+              if (interimBuf.trim().length > 0) {
+                messageInput.value = finalBuf + ", " + interimBuf.trim();
+              } else {
+                messageInput.value = finalBuf;
+              }
+            }
+            else {
+              messageInput.value = interimBuf.trim();
+            }
+            autoResizeMessageInput(true);
+
+            scheduleEndOfUtterance();
+          };
+
+          recognition.onend = () => {
+            recognizing = false;
+
+            // If the user still wants ASR on, restart it (Chrome ends unexpectedly often)
+            const willRestart =
+              asrShouldRun &&
+              ws && ws.readyState === WebSocket.OPEN &&
+              !waitingForResponse &&
+              !ttsIsSpeaking;
+
+            // Only hide recording UI if we're NOT going to restart (avoids flicker)
+            // Also keep the icon if we're waiting for response (ASR auto-sent text, keep ⏹)
+            if (!willRestart && !waitingForResponse) {
+              setMicRecording(false);
+            }
+
+            if (willRestart) {
+              // small delay avoids "InvalidStateError: recognition has already started"
+              setTimeout(() => {
+                // Re-check: stopASR() may have been called, or onerror already restarted
+                if (!asrShouldRun || recognizing || waitingForResponse || ttsIsSpeaking) return;
+                try {
+                  // Cancel the end-of-utterance timer — the session is continuing,
+                  // a new timer will be set by the next onresult
+                  if (endTimer) { clearTimeout(endTimer); endTimer = null; }
+                  recognition.start();
+                  recognizing = true;
+                  setMicRecording(true);
+                } catch (e) {
+                  console.error('[ASR] restart failed', e);
+                  setMicRecording(false);
+                }
+              }, 200);
+            }
+          };
+
+          recognition.onerror = (e) => {
+            if (e.error === 'no-speech') {
+              console.debug('[ASR] no speech detected, will restart');
+            } else {
+              console.error('ASR error', e.error);
+            }
+            recognizing = false;
+
+            // Determine if we will restart (recoverable error + user still wants ASR)
+            const willRestart =
+              asrShouldRun &&
+              !waitingForResponse &&
+              !ttsIsSpeaking &&
+              (e.error === 'no-speech' || e.error === 'network');
+
+            // Only hide recording UI if we're NOT going to restart (avoids flicker)
+            // Also keep the icon if we're waiting for response (ASR auto-sent text, keep ⏹)
+            if (!willRestart && !waitingForResponse) {
+              setMicRecording(false);
+            }
+
+            if (!asrShouldRun) return;
+            if (waitingForResponse || ttsIsSpeaking) return;
+
+            if (e.error === 'no-speech' || e.error === 'network') {
+              setTimeout(() => {
+                if (!asrShouldRun || recognizing || waitingForResponse || ttsIsSpeaking) return;
+                try {
+                  if (endTimer) { clearTimeout(endTimer); endTimer = null; }
+                  recognition.start();
+                  recognizing = true;
+                  setMicRecording(true);
+                } catch (err) {
+                  console.error('[ASR] restart after error failed', err);
+                  setMicRecording(false);
+                }
+              }, 300);
+            } else {
+              asrShouldRun = false;
+            }
+          };
+        }
+
+        try {
+          // Seed finalBuf with any existing text so it's preserved and appended to
+          finalBuf = messageInput.value.trim();
+          interimBuf = "";
+          if (canRecordAudio()) {
+            openRecorderForSegment(nextSegmentId()).catch((e) => {
+              console.error('[ASR] recorder start failed', e);
+            });
+          }
+          recognition.start();
+          asrShouldRun = true;
+          recognizing = true;
+          setMicRecording(true);
+          return true;
+        } catch (e) {
+          console.error(e);
+          asrShouldRun = false;
+          recognizing = false;
+          setMicRecording(false);
+          return false;
+        }
+      }
+
+      micButton.addEventListener('click', () => {
+        console.log('[ASR] mic click', {
+          disabled: micButton.disabled,
+          wsState: ws?.readyState,
+          hasSpeechRecognition: hasASRSupport(),
+          asrShouldRun: asrShouldRun,
+          recognizing: recognizing
+        });
+
+        if (!asrShouldRun) {
+          const started = startASR();
+          autoListenArmed = !!started;  // arm only if ASR really started
+          if (started) {
+            console.log('[ASR] startASR called');
+          }
+        }
+        else {
+          autoListenArmed = false;  // user manually stopped ASR – don't auto-resume
+          stopASR();
+        }
+      });
+
+      // ── TTS Voice Preview Mode ──────────────────────────────
+      const previewToggleBtn = document.getElementById('tts-preview-toggle');
+      const chatPanelWrapper = document.getElementById('chat-panel-wrapper');
+      const ttsPreviewPanel = document.getElementById('tts-preview-panel');
+      const previewTextarea = document.getElementById('preview-text');
+      const previewTemplateMaleBtn = document.getElementById('preview-template-male');
+      const previewTemplateFemaleBtn = document.getElementById('preview-template-female');
+      const previewSpeedEl = document.getElementById('preview-speed');
+      const previewSpeedValueEl = document.getElementById('preview-speed-value');
+      const previewSaveBtn = document.getElementById('preview-save');
+      const previewSaveStatus = document.getElementById('preview-save-status');
+      const previewErrorEl = document.getElementById('preview-error');
+      const previewSpeakerRows = document.querySelectorAll('.preview-speaker-row');
+
+      const PREVIEW_TEXT_TEMPLATE_MALE = 'Dobrý den, já jsem asistent Petbot. Jsem tady od toho, abych vám pomáhal a dělal vám společnost. Jak se dnes máte?';
+      const PREVIEW_TEXT_TEMPLATE_FEMALE = 'Dobrý den, já jsem asistentka Petbot. Jsem tady od toho, abych vám pomáhala a dělala vám společnost. Jak se dnes máte?';
+
+      function setPreviewTemplateText(text) {
+        if (!previewTextarea) return;
+        previewTextarea.value = text;
+        previewTextarea.focus();
+      }
+
+      previewTemplateMaleBtn?.addEventListener('click', function() {
+        setPreviewTemplateText(PREVIEW_TEXT_TEMPLATE_MALE);
+      });
+
+      previewTemplateFemaleBtn?.addEventListener('click', function() {
+        setPreviewTemplateText(PREVIEW_TEXT_TEMPLATE_FEMALE);
+      });
+
+      // Keep the speed label in sync with slider
+      previewSpeedEl.addEventListener('input', function() {
+        previewSpeedValueEl.textContent = Number(previewSpeedEl.value).toFixed(2);
+      });
+
+      let previewMode = false;
+      let previewSelectedSpeakerId = null;
+      let previewSelectedSpeakerName = null;
+      let previewAbortController = null;
+      let previewTtsSources = new Set();
+      let nextPreviewAudioTime = 0;
+      let previewPlayingRow = null;  // the <li> currently playing
+
+      function enterPreviewMode() {
+        previewMode = true;
+        chatPanelWrapper.style.display = 'none';
+        ttsWarningBanner.style.display = 'none';
+        ttsPreviewPanel.style.display = 'flex';
+        previewToggleBtn.textContent = 'Zpět na chat';
+        previewErrorEl.textContent = '';
+      }
+
+      function leavePreviewMode() {
+        stopPreviewTTS();
+        previewMode = false;
+        ttsPreviewPanel.style.display = 'none';
+        chatPanelWrapper.style.display = '';
+        previewToggleBtn.textContent = 'Vyzkoušet hlasy';
+      }
+
+      previewToggleBtn.addEventListener('click', function() {
+        if (previewMode) {
+          leavePreviewMode();
+        } else {
+          enterPreviewMode();
+        }
+      });
+
+      function stopPreviewTTS() {
+        if (previewAbortController) {
+          previewAbortController.abort();
+          previewAbortController = null;
+        }
+        for (const src of previewTtsSources) {
+          try { src.stop(); } catch (e) {}
+        }
+        previewTtsSources.clear();
+        if (audioCtx) {
+          nextPreviewAudioTime = audioCtx.currentTime;
+        } else {
+          nextPreviewAudioTime = 0;
+        }
+        // Reset UI of the playing row
+        resetPreviewPlayingUI();
+      }
+
+      function resetPreviewPlayingUI() {
+        if (previewPlayingRow) {
+          previewPlayingRow.classList.remove('preview-playing');
+          const btn = previewPlayingRow.querySelector('.preview-play-btn');
+          if (btn) {
+            btn.textContent = '▶';
+            btn.classList.remove('playing');
+          }
+          previewPlayingRow = null;
+        }
+      }
+
+      function setPreviewSelectedRow(row) {
+        // Remove old selection
+        previewSpeakerRows.forEach(function(r) {
+          r.classList.remove('preview-selected');
+        });
+        // Apply new selection
+        if (row) {
+          row.classList.add('preview-selected');
+        }
+      }
+
+      function schedulePreviewChunk(floatSamples, sampleRate) {
+        const buffer = audioCtx.createBuffer(1, floatSamples.length, sampleRate);
+        buffer.copyToChannel(floatSamples, 0, 0);
+
+        const source = audioCtx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(audioCtx.destination);
+
+        previewTtsSources.add(source);
+        source.onended = () => {
+          previewTtsSources.delete(source);
+        };
+
+        const now = audioCtx.currentTime;
+        if (nextPreviewAudioTime < now + 0.03) {
+          nextPreviewAudioTime = now + 0.03;
+        }
+        source.start(nextPreviewAudioTime);
+        nextPreviewAudioTime += buffer.duration;
+      }
+
+      async function playPreviewTTS(text, speakerName, speed, row) {
+        if (!text || !text.trim()) return;
+
+        // Stop any current preview first
+        stopPreviewTTS();
+
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+
+        const controller = new AbortController();
+        previewAbortController = controller;
+
+        // Set visual state
+        previewPlayingRow = row;
+        row.classList.add('preview-playing');
+        const btn = row.querySelector('.preview-play-btn');
+        btn.textContent = '⏹';
+        btn.classList.add('playing');
+        previewErrorEl.textContent = '';
+
+        const payload = {
+          text: text.trim(),
+          language: "cs",
+          speaker: speakerName,
+          speed: speed,
+        };
+
+        try {
+          await audioCtx.resume();
+
+          const resp = await fetch(window.url_prefix + "/api/speak", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            signal: controller.signal,
+          });
+
+          if (!resp.ok || !resp.body) {
+            const bodyText = await resp.text();
+            console.error("Preview TTS error:", resp.status, bodyText);
+            previewErrorEl.textContent = '⚠ Chyba TTS serveru. Zkontrolujte, zda je TTS server spuštěn.';
+            return;
+          }
+
+          const sampleRate = parseSampleRate(resp.headers.get("content-type"));
+          const reader = resp.body.getReader();
+          let leftover = new Uint8Array(0);
+          let isFirstChunk = true;
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (!value || value.length === 0) continue;
+
+            if (isFirstChunk) {
+              isFirstChunk = false;
+              if (value.length >= 4 && value[0] === 0 && value[1] === 0 && value[2] === 0 && value[3] === 0) {
+                try {
+                  const errObj = JSON.parse(new TextDecoder().decode(value.slice(4)));
+                  console.error("Preview TTS synthesis error:", errObj);
+                } catch (e) {
+                  console.error("Preview TTS synthesis error");
+                }
+                previewErrorEl.textContent = '⚠ Chyba při syntéze hlasu.';
+                return;
+              }
+            }
+
+            let bytes = value;
+            if (leftover.length) {
+              const merged = new Uint8Array(leftover.length + bytes.length);
+              merged.set(leftover, 0);
+              merged.set(bytes, leftover.length);
+              bytes = merged;
+              leftover = new Uint8Array(0);
+            }
+            if (bytes.length % 2 === 1) {
+              leftover = bytes.slice(bytes.length - 1);
+              bytes = bytes.slice(0, bytes.length - 1);
+            }
+            if (bytes.length) {
+              const floatSamples = pcm16leToFloat32(bytes);
+              schedulePreviewChunk(floatSamples, sampleRate);
+            }
+          }
+
+          // Wait for playback to finish
+          const remainingMs = Math.max(0, (nextPreviewAudioTime - audioCtx.currentTime) * 1000);
+          if (remainingMs > 0) {
+            await new Promise(resolve => setTimeout(resolve, remainingMs + 100));
+          }
+
+        } catch (err) {
+          if (err.name !== "AbortError") {
+            console.error("Preview TTS error:", err.message);
+            previewErrorEl.textContent = '⚠ Chyba TTS: ' + err.message;
+          }
+        } finally {
+          if (previewAbortController !== controller) return;  // stale
+          previewAbortController = null;
+          nextPreviewAudioTime = audioCtx ? audioCtx.currentTime : 0;
+          resetPreviewPlayingUI();
+        }
+      }
+
+      // Wire up play/stop buttons on each speaker row
+      previewSpeakerRows.forEach(function(row) {
+        const btn = row.querySelector('.preview-play-btn');
+        const spkId = row.getAttribute('data-speaker-id');
+        const spkName = row.getAttribute('data-speaker-name');
+
+        btn.addEventListener('click', function() {
+          // If this row is currently playing, stop it
+          if (previewPlayingRow === row) {
+            stopPreviewTTS();
+            return;
+          }
+
+          // Select this speaker (persistent highlight)
+          previewSelectedSpeakerId = spkId;
+          previewSelectedSpeakerName = spkName;
+          previewSaveBtn.disabled = false;
+          setPreviewSelectedRow(row);
+
+          const text = previewTextarea.value;
+          const speed = Number(previewSpeedEl.value) || 1.0;
+          playPreviewTTS(text, spkName, speed, row);
+        });
+      });
+
+      // Save button: apply selected speaker + speed to Nastavení
+      previewSaveBtn.addEventListener('click', function() {
+        if (!previewSelectedSpeakerId) return;
+
+        // Update the TTS mode dropdown to the selected speaker
+        ttsModeEl.value = previewSelectedSpeakerId;
+        sessionStorage.setItem('ttsMode', previewSelectedSpeakerId);
+        updateTtsSpeedAvailability();
+        sendClientTtsSettings();
+
+        // Update the speed slider to the selected preview speed
+        applyTtsSpeed(previewSpeedEl.value);
+        sessionStorage.setItem('ttsSpeed', ttsSpeedEl.value);
+
+        // Flash a confirmation
+        previewSaveStatus.textContent = '✓ Uloženo';
+        previewSaveStatus.style.opacity = '1';
+        setTimeout(function() {
+          previewSaveStatus.style.opacity = '0';
+        }, 2000);
+      });
+
+      updateButtons();
+    });
+  </script>
+</body>
+
+</html>

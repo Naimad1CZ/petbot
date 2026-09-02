@@ -1,0 +1,28 @@
+# Osobní informace
+Věk: 65 let
+Koníčky: rád chodí na procházky, poslouchá Bacha a kouká na fotbal
+Oblíbené jídlo: italské risotto
+
+# Rodina
+Manželka: Jarmila. Má 62 let a chodí na návštěvu každé úterý odpoledne.
+Syn: Tomáš. Má 35 let a je ženatý s Marií. Mají spolu dvě děti, Pavla a Petru. Tomáš je úspěšný právník.
+Dcera: Tereza. Má 30 let a pracuje jako lékařka v nemocnici.
+Vnoučata: Pavlovi je 5 let a Petře 2 roky.
+
+# Zařízení
+Adresa: Alzheimer centrum Na Poříčí 5, Praha
+Pečovaté:
+- Jana: hlavní pečovatelka, stará se o vše potřebné. Dochází každé pondělí, středu a pátek odpoledne.
+- Petr: zdravotní bratr, kontroluje zdravotní stav a podává léky. Dochází každé úterý a čtvrtek dopoledne.
+Sousedé:
+- Martina Nováková: příjemná paní, která ráda přijde na návštěvu a povídá si.
+- Timotej Hrdý
+
+# Denní rozvrh
+7:30 probudit, nasnídat se
+8:00 snídaně
+13:00 oběd
+po obědě: zdřímnout si
+19:00 večeře
+večer: sledování televize
+21:00 večerní hygiena, pak jít spát

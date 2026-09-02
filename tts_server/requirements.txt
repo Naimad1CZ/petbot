@@ -1,0 +1,5 @@
+coqui-tts
+transformers>=4.57,<5
+flask
+ufal.morphodita>=1.11
+spacy[ja]

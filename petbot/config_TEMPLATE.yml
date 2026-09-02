@@ -1,0 +1,88 @@
+---
+# flask settings
+debug: true
+# Sometimes you want to deploy the app at URL.com/HOST_PREFIX/.
+port: 8080
+# set the prefix to /demo/petbot if you will run it at your.website.com/demo/petbot/
+# if you will run it at your.website.com/ keep it empty
+host_prefix: ""
+ws_route_server: "/wsapp1/ollama"
+ws_route_client: "/wsapp1/ollama"
+ssl_websocket: true
+log_dir: "log/"  # git_root/log
+asr_audio:
+  enabled: true
+  dir: "log/audio"
+  upload_max_mb: 12
+access_token: "CHANGE_ME"  # DO change the access token
+ipgeolocation_io_api_key: "CHANGE_ME"  # use free IP Geolocation API key from https://app.ipgeolocation.io"
+tts:
+  stream_url: "http://127.0.0.1:8000/api/tts/stream"
+  default_language: "cs"
+  speakers:
+    - id: "damjan"
+      name: "Damjan Chapman"
+      gender: "male"
+      default: true
+    - id: "xavier"
+      name: "Xavier Hayasaka"
+      gender: "male"
+    - id: "tammie"
+      name: "Tammie Ema"
+      gender: "female"
+default_agent: "Gemma 4 31B"
+agents:
+  Gemma 4 31B:
+    model: "gemma4:31b-it-q4_K_M"
+    api_url: "http://127.0.0.1:15002/api/chat"
+    model_options:
+      num_predict: 1024
+      temperature: 0.5
+      top_p: 0.8
+      top_k: 5
+      min_p: 0.1
+      seed: 424242  # maybe don't use in production to not have the same initial message/s
+    think: false
+  Gemma 4 26B A4B:
+    model: "gemma4:26b-a4b-it-q8_0"
+    api_url: "http://127.0.0.1:15002/api/chat"
+    model_options:
+      num_predict: 1024
+      temperature: 0.5
+      top_p: 0.8
+      top_k: 5
+      min_p: 0.1
+      seed: 424242  # maybe don't use in production to not have the same initial message/s
+    think: false
+  Qwen 3.5 27B:
+    model: "qwen3.5:27b-q8_0"
+    api_url: "http://127.0.0.1:15002/api/chat"
+    model_options:
+      num_predict: 1024
+      temperature: 0.5
+      top_p: 0.8
+      top_k: 5
+      min_p: 0.1
+      seed: 424242  # maybe don't use in production to not have the same initial message/s
+    think: false
+  Qwen 3.5 35B-a3b:
+    model: "qwen3.5:35b-a3b-q4_K_M"
+    api_url: "http://127.0.0.1:15002/api/chat"
+    model_options:
+      num_predict: 1024
+      temperature: 0.5
+      top_p: 0.8
+      top_k: 5
+      min_p: 0.1
+      seed: 424242  # maybe don't use in production to not have the same initial message/s
+    think: false
+  Mistral Small 3.2 24B:
+    model: "mistral-small3.2:24b-instruct-2506-q8_0"
+    api_url: "http://127.0.0.1:15002/api/chat"
+    model_options:
+      num_predict: 1024
+      temperature: 0.5
+      top_p: 0.8
+      top_k: 5
+      min_p: 0.1
+      seed: 424242  # maybe don't use in production to not have the same initial message/s
